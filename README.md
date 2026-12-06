@@ -12,7 +12,7 @@ On the device ([video](ground0/docs/demo-device.mp4)):
 
 ## What it does
 
-- **List and icon grid.** Six rows with a detail pane, or a 5x2 grid. `G` swaps.
+- **List and icon grid.** Six rows with a detail pane, or a 5x2 grid. `G` swaps. In the grid `1` and `2` jump back a page or forward, keeping the column; with one page of apps they do nothing.
 - **Search.** Press `Space` and type. Results cover every app plus commands (switch the radio, start the HDMI desktop, pick a theme by name).
 - **Lists.** Favourites, all apps, recents, updates, and one list per store category (Security, Radio & Comms, Hardware & IoT ...). `Tab` cycles.
 - **Updates built in.** Apps with a newer store version get a dot. Update one app, or all of them, without leaving the home screen. Uses the 0Hero update engine when it is installed.
@@ -47,6 +47,7 @@ The Cardputer Zero has no arrow keys; in the launcher `F` `X` `Z` `C` act as up,
 | `Tab` / `Shift+Tab` | Next / previous list |
 | `V` | Favourite on / off |
 | `G` | List / grid |
+| `1` / `2` | Grid: previous / next page (same column) |
 | `T` / `Shift+T` | Next / previous theme |
 | `M` | Radio: MESH / FREE |
 | `U` | Update the selected app |

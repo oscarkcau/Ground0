@@ -1066,7 +1066,7 @@ void Ground0Home::bind()
         const char *hint = searching_
             ? "type to filter  Tab next  Enter open  Esc close"
             : grid_now()
-                ? "Tab lists  V fav  Space find  G list  T theme  Q quick"
+                ? "Tab lists  V fav  Space find  G list  T theme  Q quick  1 2 page"
                 : "Tab lists  V fav  Space find  G grid  T theme  Q quick";
         set_label(foot_label_, hint);
     }
@@ -1238,6 +1238,15 @@ Ground0Home::Action Ground0Home::handle_key(const struct key_item &item)
     }
 
     if (item.key_state != KBD_KEY_PRESSED) return Action::None;
+    if (grid && (code == KEY_1 || code == KEY_2) &&
+        !(item.mods & (KBD_MOD_CTRL | KBD_MOD_ALT))) {
+        // Grid page jumps: 1 goes back a page, 2 forward, same column. A list
+        // that fits on one page does not move; page jumps clamp at the ends.
+        const std::size_t page = page_size();
+        if (visible_.size() > page)
+            move(code == KEY_1 ? -static_cast<int>(page) : static_cast<int>(page));
+        return Action::Handled;
+    }
     if (code == KEY_SPACE) {
         const std::size_t keep = selected();
         set_searching(true);

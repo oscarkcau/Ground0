@@ -42,8 +42,11 @@ constexpr int kListW = 190;
 constexpr int kRowIcon = 16;
 constexpr int kDetailIcon = 56;
 constexpr int kCellW = 64;
-constexpr int kCellH = 60;
-constexpr int kCellIcon = 36;
+// Grid mode drops the info strip and the footer: the cells run from the bar
+// to the bottom of the screen, which is what lets the icons grow.
+constexpr int kGridBodyY = kBarH;
+constexpr int kGridBodyH = kScreenH - kBarH;              // 150
+constexpr int kGridCellH = kGridBodyH / 2;                // kGridRows rows
 
 // Fonts live in the launcher font folder; Ground0's own are in its ground0/
 // subfolder. GROUND0_FONT_DIR points at a loose copy of that subfolder, for
@@ -477,6 +480,7 @@ void Ground0Home::on_root_deleted(lv_event_t *event) noexcept
     self->clock_ = self->battery_ = self->strip_left_ = self->strip_right_ = nullptr;
     self->foot_label_ = nullptr;
     self->chip_label_ = nullptr;
+    self->count_label_ = self->update_dot_ = nullptr;
     self->quick_panel_ = nullptr;
     self->radio_chip_ = self->radio_label_ = nullptr;
     self->detail_icon_ = self->detail_name_ = self->detail_sub_ = nullptr;
@@ -660,6 +664,7 @@ void Ground0Home::rebuild()
     clock_ = battery_ = strip_left_ = strip_right_ = nullptr;
     foot_label_ = nullptr;
     chip_label_ = nullptr;
+    count_label_ = update_dot_ = nullptr;
     quick_panel_ = nullptr;
     radio_chip_ = radio_label_ = nullptr;
     detail_icon_ = detail_name_ = detail_sub_ = nullptr;
@@ -668,12 +673,13 @@ void Ground0Home::rebuild()
 
     lv_obj_set_style_bg_color(root_, hex(ground0::theme().desk), LV_PART_MAIN);
     build_bar();
-    build_strip();
-    if (grid_now())
-        build_grid();
-    else
+    if (grid_now()) {
+        build_grid();           // grid: no info strip, no footer
+    } else {
+        build_strip();
         build_list();
-    build_footer();
+        build_footer();
+    }
     paint_status();
     bind();
     if (quick_open_) build_quick();
@@ -755,6 +761,38 @@ void Ground0Home::build_bar()
                             LV_TEXT_ALIGN_CENTER);
     }
     paint_radio();
+
+    // Grid mode has no info strip: the app count (selected/total) and an
+    // update dot (accent2, shown when any app has a newer version) live in
+    // the bar instead. "99/99" is the widest count, so the block is sized
+    // for it; it sits just left of the radio chip, and where a centred
+    // wordmark is in the way it starts at the left edge instead.
+    count_label_ = update_dot_ = nullptr;
+    if (grid_now()) {
+        lv_point_t count_sz = {0, 0};
+        lv_text_get_size(&count_sz, "99/99", status, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const int count_w = static_cast<int>(count_sz.x);
+        const int dot_size = 8, gap = 6;
+        const int title_end = title_x + title_w;
+        const int dot_x = kScreenW - 136 - dot_size;
+        if (dot_x - gap - count_w >= title_end + 4) {
+            count_label_ = text(root_, dot_x - gap - count_w, status_y, count_w, status, status_color, "",
+                                LV_TEXT_ALIGN_RIGHT);
+            update_dot_ = box(root_, dot_x, (kBarH - dot_size) / 2, dot_size, dot_size, t.accent2);
+        } else {
+            count_label_ = text(root_, 6, status_y, count_w, status, status_color, "", LV_TEXT_ALIGN_LEFT);
+            update_dot_ = box(root_, 6 + count_w + gap, (kBarH - dot_size) / 2, dot_size, dot_size, t.accent2);
+        }
+        if (update_dot_) {
+            lv_obj_set_style_radius(update_dot_, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+            // accent2 must read against the bar (or the desk beside a title tab).
+            const uint32_t under = t.title_tab ? t.desk
+                                     : (t.bar_fill == ground0::Fill::GradH ? t.bar_b : t.bar);
+            if (!reads_on(t.accent2, under))
+                lv_obj_set_style_bg_color(update_dot_, hex(status_color), LV_PART_MAIN);
+            lv_obj_add_flag(update_dot_, LV_OBJ_FLAG_HIDDEN);   // bind() shows it when updates exist
+        }
+    }
 }
 
 void Ground0Home::paint_radio()
@@ -950,15 +988,20 @@ void Ground0Home::build_grid()
     const lv_font_t *label_font = small_font();
     const bool outline = !t.bevel && !t.gloss;
 
-    lv_obj_t *body = box(root_, 0, kBodyY, kScreenW, kBodyH, t.bg);
-    if (body) draw_art(body, kScreenW, kBodyH);
+    lv_obj_t *body = box(root_, 0, kGridBodyY, kScreenW, kGridBodyH, t.bg);
+    if (body) draw_art(body, kScreenW, kGridBodyH);
+
+    // The taller cells let the icon fill most of the cell: all but the top
+    // margin and the name label under it. The pool resizes icons to match.
+    const int label_h = static_cast<int>(lv_font_get_line_height(label_font));
+    cell_icon_ = static_cast<uint32_t>(kGridCellH - 3 - label_h - 5);
 
     row_count_ = kGridCells;
     for (int i = 0; i < kGridCells; ++i) {
         Row &cell = rows_[i];
         const int x = (i % kGridCols) * kCellW;
-        const int y = kBodyY + (i / kGridCols) * kCellH;
-        cell.box = box(root_, x + 1, y + 1, kCellW - 2, kCellH - 2, t.sel);
+        const int y = kGridBodyY + (i / kGridCols) * kGridCellH;
+        cell.box = box(root_, x + 1, y + 1, kCellW - 2, kGridCellH - 2, t.sel);
         if (!cell.box) continue;
         selection_fill(cell.box);
         lv_obj_set_style_radius(cell.box, t.radius, LV_PART_MAIN);
@@ -966,15 +1009,14 @@ void Ground0Home::build_grid()
         lv_obj_set_style_border_width(cell.box, outline ? 1 : 0, LV_PART_MAIN);
         cell.icon = lv_image_create(cell.box);
         if (cell.icon) {
-            lv_obj_set_pos(cell.icon, (kCellW - 2 - kCellIcon) / 2, 3);
-            lv_obj_set_size(cell.icon, kCellIcon, kCellIcon);
+            lv_obj_set_pos(cell.icon, (kCellW - 2 - static_cast<int>(cell_icon_)) / 2, 3);
+            lv_obj_set_size(cell.icon, cell_icon_, cell_icon_);
             lv_image_set_inner_align(cell.icon, LV_IMAGE_ALIGN_CENTER);
         }
-        const int label_h = static_cast<int>(lv_font_get_line_height(label_font));
-        cell.name = text(cell.box, 2, kCellH - 3 - label_h, kCellW - 6, label_font, t.text, "",
+        cell.name = text(cell.box, 2, kGridCellH - 3 - label_h, kCellW - 6, label_font, t.text, "",
                          LV_TEXT_ALIGN_CENTER);
     }
-    if (t.bevel) bevel_edge(root_, 0, kBodyY, kScreenW, kBodyH, false);
+    if (t.bevel) bevel_edge(root_, 0, kGridBodyY, kScreenW, kGridBodyH, false);
 }
 
 void Ground0Home::build_footer()
@@ -1042,24 +1084,32 @@ void Ground0Home::bind()
         const bool accent_reads = reads_on(t.accent, t.strip);
         set_text_color(strip_left_, searching_ && accent_reads ? t.accent : t.strip_text);
     }
-    if (strip_right_) {
-        const ground0::Theme &t = ground0::theme();
-        if (searching_) {
-            char buffer[32];
-            std::snprintf(buffer, sizeof(buffer), count == 1 ? "%zu match" : "%zu matches", count);
-            set_label(strip_right_, buffer);
-        } else {
-            const std::size_t updates = static_cast<std::size_t>(std::count_if(
-                items_.begin(), items_.end(), [](const Ground0Item &item) { return !item.next.empty(); }));
-            char buffer[48];
-            if (tab_kind() == TabKind::Updates && updates > 0)
-                std::snprintf(buffer, sizeof(buffer), "Enter one  A all");
-            else if (updates > 0)
-                std::snprintf(buffer, sizeof(buffer), updates == 1 ? "%zu update" : "%zu updates", updates);
-            else
-                std::snprintf(buffer, sizeof(buffer), "%s", t.name);
-            set_label(strip_right_, buffer);
+    if (strip_right_ || update_dot_) {
+        const std::size_t updates = static_cast<std::size_t>(std::count_if(
+            items_.begin(), items_.end(), [](const Ground0Item &item) { return !item.next.empty(); }));
+        if (strip_right_) {
+            const ground0::Theme &t = ground0::theme();
+            if (searching_) {
+                char buffer[32];
+                std::snprintf(buffer, sizeof(buffer), count == 1 ? "%zu match" : "%zu matches", count);
+                set_label(strip_right_, buffer);
+            } else {
+                char buffer[48];
+                if (tab_kind() == TabKind::Updates && updates > 0)
+                    std::snprintf(buffer, sizeof(buffer), "Enter one  A all");
+                else if (updates > 0)
+                    std::snprintf(buffer, sizeof(buffer), updates == 1 ? "%zu update" : "%zu updates", updates);
+                else
+                    std::snprintf(buffer, sizeof(buffer), "%s", t.name);
+                set_label(strip_right_, buffer);
+            }
         }
+        set_shown(update_dot_, updates > 0);
+    }
+    if (count_label_) {
+        char buffer[16];
+        std::snprintf(buffer, sizeof(buffer), "%zu/%zu", count == 0 ? 0 : selected_ + 1, count);
+        set_label(count_label_, buffer);
     }
     set_label(chip_label_, tab_kind() == TabKind::Updates && !searching_ ? "Enter update" : "Enter open");
     if (foot_label_) {
@@ -1126,7 +1176,7 @@ void Ground0Home::bind_grid()
         set_highlight(cell.box, on);
         set_label(cell.name, items_[index].name.c_str());
         set_text_color(cell.name, on ? t.sel_text : t.text);
-        set_icon(cell.icon, items_[index].icon, kCellIcon);
+        set_icon(cell.icon, items_[index].icon, cell_icon_);
     }
 }
 

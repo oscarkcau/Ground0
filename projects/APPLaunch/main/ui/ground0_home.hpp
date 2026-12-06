@@ -5,6 +5,8 @@
  */
 
 // Ground0 home view: status bar, app list with detail pane, icon grid.
+// The grid drops the info strip and the footer, so its bar carries the
+// "selected/total" count and the update dot the strip used to show.
 // It is a plain LVGL object tree drawn over the stock home page; the owner
 // (UILaunchPage) feeds it the app list and key events and performs the launch.
 #pragma once
@@ -144,6 +146,8 @@ private:
     lv_obj_t *strip_right_ = nullptr;
     lv_obj_t *foot_label_ = nullptr;
     lv_obj_t *chip_label_ = nullptr;
+    lv_obj_t *count_label_ = nullptr;   // grid mode only: "5/23" in the bar
+    lv_obj_t *update_dot_ = nullptr;    // grid mode only: dot when an update waits
 
     static constexpr int kQuickRows = 7;
     lv_obj_t *quick_panel_ = nullptr;
@@ -177,6 +181,7 @@ private:
     lv_obj_t *detail_sub_ = nullptr;
     std::array<Row, kGridCells> rows_ = {};
     int row_count_ = 0;
+    uint32_t cell_icon_ = 0;     // grid icon edge, set by build_grid for the current theme font
     lv_timer_t *status_timer_ = nullptr;
 
     IconLookup lookup_;

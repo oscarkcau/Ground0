@@ -6,6 +6,7 @@
 
 #include "ui_screensaver.h"
 #include "ui_low_battery.h"
+#include "ui_global_hint.h"
 
 #include "cp0_lvgl_app.h"
 #include "cp0_enum_cast.h"
@@ -677,6 +678,24 @@ extern "C" int ui_screensaver_filter_key(const struct key_item *item)
     const uint32_t now = lv_tick_get();
     const bool pressed = item->key_state == KBD_KEY_PRESSED;
     const bool released = item->key_state == KBD_KEY_RELEASED;
+
+    /* Ctrl+Backspace double-tap shuts the device down even while the lock
+     * screen owns the keyboard. The gesture is fed to the shared shutdown
+     * gate here (before the exit animation and lock state machine see it)
+     * so it never wakes or changes the lock state; the feedback reuses the
+     * panel hint label that is always on top of the lock overlay. */
+    if (s_model.active() || s_exiting) {
+        const GlobalShutdownHotkeyResult shutdown_gate =
+            ui_global_hint::note_shutdown_hotkey(item);
+        if (shutdown_gate == GlobalShutdownHotkeyResult::ARMED) {
+            show_hint("Press Ctrl+Backspace again to shut down");
+            return 1;
+        }
+        if (shutdown_gate == GlobalShutdownHotkeyResult::CONFIRMED) {
+            ui_global_hint::request_device_shutdown();
+            return 1;
+        }
+    }
 
     /* The exit animation owns every key until the working screen is back. */
     if (s_exiting)

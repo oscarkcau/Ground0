@@ -21,11 +21,21 @@
 struct key_item;
 
 #ifdef __cplusplus
+#include "model/global_shutdown_hotkey.hpp"
 namespace ui_global_hint {
 void on_key(const struct key_item *elm) noexcept;
 void shutdown();
 bool external_esc_hint_visible() noexcept;
 void reset_external_esc_hint() noexcept;
+
+/* Feed a key_item into the shared Ctrl+Backspace shutdown gate.
+ * ARMED/CONFIRMED mean the key belongs to the shutdown gesture, so the
+ * caller must not let it reach the ordinary shortcut policy (lock screen
+ * consumers call this before their own key ownership logic). */
+GlobalShutdownHotkeyResult note_shutdown_hotkey(const struct key_item *elm) noexcept;
+
+/* Power the device off through the process service ("Shutdown" command). */
+void request_device_shutdown() noexcept;
 }
 
 extern "C" {

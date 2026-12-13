@@ -183,6 +183,22 @@ free(elm);
 
 Note: `elm` is freed after the callback returns, so pages must not keep the pointer returned by `lv_event_get_param(e)` for long-term use. Copy fields if asynchronous use is required.
 
+### 4.4 Global shortcut dispatch and the shutdown hotkey
+
+`ui_global_hint_on_key()` is the global shortcut dispatcher: brightness/volume/mute media keys,
+`Shift+F10` (reset LCD), `SysRq` / `Ctrl+Alt+S` (screenshot), `SYM` (lock hint).
+Every key first passes through the lock screen filter `ui_screensaver_filter_key()`,
+which consumes every key itself while the screen is locked.
+
+**Ctrl+Backspace double-tap = shut down the device**: the first fresh `Ctrl+Backspace` press
+arms the shared gate (`main/ui/model/global_shutdown_hotkey.hpp`), which pops a
+"Press Ctrl+Backspace again to shut down" toast; a second fresh press of the same combo within
+1.5s runs `cp0_signal_process_api({"Shutdown"})` and the device powers off.
+Any other fresh key press disarms the gate (bare modifier presses keep the state;
+release and repeat events do not count). While the lock screen is up, the filter consumes
+the gesture itself and feeds the same gate, so the device can be shut down without
+unlocking and the lock state is not disturbed.
+
 ## 5. evdev to LVGL Key Conversion
 
 `cp0_evdev_process_key()` converts selected Linux evdev keys to LVGL navigation keys:

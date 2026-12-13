@@ -254,6 +254,12 @@ ${CXX:-g++} -std=c++17 -Wall -Wextra -Werror \
     -o "$build_dir/test_global_hint_policy"
 "$build_dir/test_global_hint_policy"
 ${CXX:-g++} -std=c++17 -Wall -Wextra -Werror \
+    -I"$(dirname "$0")/../../../ext_components/cp0_lvgl/include" \
+    "$(dirname "$0")/test_global_shutdown_hotkey.cpp" \
+    "$(dirname "$0")/../main/ui/model/global_shutdown_hotkey.cpp" \
+    -o "$build_dir/test_global_shutdown_hotkey"
+"$build_dir/test_global_shutdown_hotkey"
+${CXX:-g++} -std=c++17 -Wall -Wextra -Werror \
     "$(dirname "$0")/test_global_overlay_model.cpp" \
     -o "$build_dir/test_global_overlay_model"
 "$build_dir/test_global_overlay_model"

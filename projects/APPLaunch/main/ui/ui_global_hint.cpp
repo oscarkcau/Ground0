@@ -19,7 +19,15 @@
  *       "Double-tap to lock" for ~1.5s. Synthetic Shift events are
  *       ignored because they do not identify the physical key gesture.
  *
+ *   (c) Ctrl+Backspace pressed twice within 1.5s -> shut the device
+ *       down (process service "Shutdown"). The first tap arms the gate
+ *       and shows "Press Ctrl+Backspace again to shut down"; every
+ *       other fresh non-modifier key press disarms it again. The lock
+ *       screen feeds the same gate through its own key filter so the
+ *       hotkey also works while the screen is locked.
+ *
  *   Fn key is intentionally NOT hinted (no lock feature yet).
+
  *
  * The toast object is created lazily on first call as a child of
  * lv_layer_top(), so it floats above any screen. It is never deleted
@@ -82,6 +90,28 @@ void reset_external_esc_hint() noexcept
     g_external_esc_hint_visible.store(false, std::memory_order_release);
 }
 
+void request_device_shutdown() noexcept
+{
+    try {
+        cp0_signal_process_api({"Shutdown"}, [](int, std::string) {});
+    } catch (...) {
+    }
+}
+
+GlobalShutdownHotkeyResult note_shutdown_hotkey(const struct key_item *elm) noexcept
+{
+    if (elm == NULL)
+        return GlobalShutdownHotkeyResult::IGNORED;
+    return global_shutdown_hotkey().handle({
+        elm->key_code,
+        elm->key_state == KBD_KEY_PRESSED,
+        (elm->mods & KBD_MOD_CTRL) != 0,
+        (elm->mods & KBD_MOD_ALT) != 0,
+        (elm->mods & KBD_MOD_SHIFT) != 0,
+        lv_tick_get(),
+    });
+}
+
 void shutdown()
 {
     esc_hold_hint_controller().shutdown();
@@ -97,7 +127,19 @@ void on_key(const struct key_item *elm) noexcept
     if (esc_hold_hint_controller().handle(elm))
         return;
 
+    const GlobalShutdownHotkeyResult shutdown_gate = note_shutdown_hotkey(elm);
+    if (shutdown_gate == GlobalShutdownHotkeyResult::ARMED) {
+        show_hint("Press Ctrl+Backspace again to shut down");
+        return;
+    }
+    if (shutdown_gate == GlobalShutdownHotkeyResult::CONFIRMED) {
+        show_hint("Shutting down");
+        request_device_shutdown();
+        return;
+    }
+
     static const GlobalHintPolicy policy;
+
     const GlobalHintAction action = policy.action_for({
         elm->key_code,
         elm->sym_name,
